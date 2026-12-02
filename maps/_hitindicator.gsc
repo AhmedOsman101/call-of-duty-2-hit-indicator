@@ -10,15 +10,16 @@
 //     (SP port: newHudElem(level.player), damageLocation, head/kill variants)
 //   * Community "HitTest" pattern (MikeD / UGX): per-AI waittill("damage")
 //
-// Feedback: white X on body hit, red X on headshot, big red X + KILL on a
-// fatal hit. Optional "BODY HIT n" / "HEADSHOT n" / "KILL" HUD text and
-// optional hit sounds.
+// Feedback: white X on body hits, red X on headshots. A lethal hit flashes a
+// second, slightly offset X (double marker) regardless of hit location.
+// Kill toasts stack in the lower-center of the screen. Sounds are optional.
 //
 // Console cvars (set them before a map or change them in-game):
 //   hi_enabled  1/0  master switch               (default 1)
 //   hi_text     1/0  damage text under crosshair  (default 1)
 //   hi_sound    1/0  hit / head / kill sounds     (default 1)
 //   hi_count    1/0  per-mission kill counter     (default 1)
+//   hi_toast    1/0  stacked kill toasts          (default 1)
 // ==========================================================================
 
 init()
@@ -34,6 +35,8 @@ init()
 		setcvar( "hi_sound", "1" );
 	if ( getcvar( "hi_count" ) == "" )
 		setcvar( "hi_count", "1" );
+	if ( getcvar( "hi_toast" ) == "" )
+		setcvar( "hi_toast", "1" );
 
 	if ( getcvar( "hi_enabled" ) != "1" )
 		return;
@@ -55,6 +58,19 @@ init()
 	player.hi_crosshair.archived = true;
 	player.hi_crosshair.sort = 20;
 	player.hi_crosshair setShader( "damage_feedback", 24, 24 );
+
+	// Second X, offset slightly. Only shown on lethal hits (double marker).
+	player.hi_crosshair2 = newHudElem( player );
+	player.hi_crosshair2.alignX = "center";
+	player.hi_crosshair2.alignY = "middle";
+	player.hi_crosshair2.horzAlign = "center";
+	player.hi_crosshair2.vertAlign = "middle";
+	player.hi_crosshair2.x = 4;
+	player.hi_crosshair2.y = 4;
+	player.hi_crosshair2.alpha = 0;
+	player.hi_crosshair2.archived = true;
+	player.hi_crosshair2.sort = 19;
+	player.hi_crosshair2 setShader( "damage_feedback", 24, 24 );
 
 	// Damage readout just below the crosshair.
 	player.hi_dmgtext = newHudElem( player );
@@ -83,6 +99,34 @@ init()
 		// single-mission kill count.
 		for ( i = 0; i <= 200; i++ )
 			hi_createKillLabel( i );
+	}
+
+	// Five lower-center toast slots. Each has a fixed label; only alpha and
+	// position change during play, so no text is ever rewritten at runtime.
+	if ( getcvar( "hi_toast" ) == "1" )
+	{
+		level.hi_toasts = [];
+		for ( i = 0; i < 5; i++ )
+		{
+			toast = newHudElem();
+			toast.alignX = "center";
+			toast.alignY = "middle";
+			toast.horzAlign = "center";
+			toast.vertAlign = "bottom";
+			toast.x = 0;
+			toast.y = -60 - i * 24;
+			toast.fontScale = 1;
+			toast.color = ( 1, 1, 1 );
+			toast.alpha = 0;
+			toast.sort = 30;
+			toast setText( "ENEMY KILLED" );
+
+			slot = spawnstruct();
+			slot.elem = toast;
+			slot.busy = false;
+			slot.gen = 0;
+			level.hi_toasts[i] = slot;
+		}
 	}
 
 	// Consecutive hits grow the X slightly (capped), reset on a kill.
@@ -153,6 +197,71 @@ hi_refreshCounter()
 	}
 }
 
+// --- Kill toasts -----------------------------------------------------------
+// Each toast is a pre-created HUD element with fixed text. We only move it,
+// fade it and toggle alpha -- never setText on a live element.
+
+hi_showToast()
+{
+	if ( getcvar( "hi_toast" ) != "1" )
+		return;
+	if ( !isdefined( level.hi_toasts ) )
+		return;
+
+	index = -1;
+	for ( i = 0; i < level.hi_toasts.size; i++ )
+	{
+		if ( !level.hi_toasts[i].busy )
+		{
+			index = i;
+			break;
+		}
+	}
+	if ( index == -1 )
+		index = 0; // all slots busy: recycle the oldest one
+
+	gen = level.hi_toasts[index].gen + 1;
+	level.hi_toasts[index].gen = gen;
+	level.hi_toasts[index] thread hi_toastLife( index, gen );
+}
+
+hi_toastLife( index, gen )
+{
+	slot = level.hi_toasts[index];
+	slot.busy = true;
+	hi_layoutToasts();
+	slot.elem.alpha = 1;
+
+	wait 4;
+	if ( slot.gen != gen )
+		return;
+
+	slot.elem fadeOverTime( 0.5 );
+	slot.elem.alpha = 0;
+	wait 0.5;
+	if ( slot.gen != gen )
+		return;
+
+	slot.busy = false;
+	hi_layoutToasts();
+}
+
+hi_layoutToasts()
+{
+	if ( !isdefined( level.hi_toasts ) )
+		return;
+
+	n = 0;
+	for ( i = 0; i < level.hi_toasts.size; i++ )
+	{
+		if ( level.hi_toasts[i].busy )
+		{
+			level.hi_toasts[i].elem.y = -60 - n * 24;
+			n++;
+		}
+	}
+}
+
 hi_watchVictim()
 {
 	for ( ;; )
@@ -206,7 +315,11 @@ hi_feedback( damage, head, killed )
 
 	if ( killed )
 	{
-		color = ( 1, 0, 0 );
+		// Red is reserved for headshots. A body-shot kill stays white and
+		// is marked by the second X instead.
+		color = ( 1, 1, 1 );
+		if ( head )
+			color = ( 1, 0, 0 );
 		size = 30;
 		label = "KILL";
 		if ( head )
@@ -215,12 +328,16 @@ hi_feedback( damage, head, killed )
 		level.hi_size = 24;
 
 		// Count each enemy once. hi_dead_confirmed already blocks repeat
-		// notifies; this is a second guard for the counter itself.
-		if ( getcvar( "hi_count" ) == "1" && !isdefined( self.hi_counted ) )
+		// notifies; this is a second guard for the counter/toast.
+		if ( !isdefined( self.hi_counted ) )
 		{
 			self.hi_counted = true;
-			level.hi_kills++;
-			hi_refreshCounter();
+			if ( getcvar( "hi_count" ) == "1" )
+			{
+				level.hi_kills++;
+				hi_refreshCounter();
+			}
+			hi_showToast();
 		}
 	}
 	else if ( head )
@@ -247,9 +364,22 @@ hi_feedback( damage, head, killed )
 	player.hi_crosshair.color = color;
 	player.hi_crosshair setShader( "damage_feedback", size, size );
 	player.hi_crosshair.alpha = 1;
-	player.hi_crosshair scaleOverTime( 0.08, size, size );
 	player.hi_crosshair fadeOverTime( 0.6 );
 	player.hi_crosshair.alpha = 0;
+
+	// Lethal hits get the second, offset X. Non-lethal hits hide it.
+	if ( killed )
+	{
+		player.hi_crosshair2.color = color;
+		player.hi_crosshair2 setShader( "damage_feedback", size, size );
+		player.hi_crosshair2.alpha = 1;
+		player.hi_crosshair2 fadeOverTime( 0.6 );
+		player.hi_crosshair2.alpha = 0;
+	}
+	else
+	{
+		player.hi_crosshair2.alpha = 0;
+	}
 
 	if ( getcvar( "hi_text" ) == "1" )
 	{

@@ -9,14 +9,18 @@ Singleplayer-only hit feedback for Call of Duty 2 v1.3, with no changes to the g
 3. Confirm when the hit killed the enemy.
 4. Prefer PUBG-style X marker; HUD damage text is an acceptable/additional fallback.
 5. Show a per-mission kill count (added on user request).
+6. Red X only for headshots; lethal hits get a second offset X (double marker).
+7. Stacked kill toasts in the lower center, plus distinct body/head/kill sounds.
 
 ## Design
 - **Hook point:** override stock `maps/_load.gsc` (verbatim v1.3 copy + one line). Every SP map calls `maps\_load::main()`, so a single hook covers the whole campaign. Pattern taken from Letlev Edition v1.4 (`thread maps\_damagefeedback::init();`).
 - **Detection:** per-AI `waittill("damage", damage, attacker, dir, point, cause)` threads (`getAIArray()` refresh loop). Pattern taken from the community `_damagefeedback.gsc` (MikeD / UGX). `self.damageLocation` gives `head`/`helmet` vs body; `self.health <= 0` plus Letlev's `damage >= self.health * -1` alive-before-hit guard gives the kill. A `hi_dead_confirmed` flag suppresses repeated notifies from corpses.
-- **Feedback (user clarified: cursor position is fine):** crosshair X using the stock `damage_feedback` shader. White on body hit, red on headshot, larger/red with a `KILL` label on a fatal hit. Plus HUD text `BODY HIT n` / `HEADSHOT n` / `KILL` just below the crosshair. No world-to-screen projection needed.
-- **Sound:** optional, via custom aliases appended to a verbatim copy of the game's `iw_sound2.csv` and two small stock wavs (Letlev's proven approach).
+- **Feedback (user clarified: cursor position is fine):** crosshair X using the stock `damage_feedback` shader. White on body hit, red only on headshot. A lethal hit (body or head) additionally shows a second X offset by 4px, replacing Letlev's shrink animation with a real "double marker". No world-to-screen projection needed.
+- **Sound:** optional, via custom aliases appended to a verbatim copy of `iw_sound2.csv`. Body uses Letlev's 0.13s `head_marker_v2a`, headshot uses the user's CS:GO wav trimmed from 1.97s to 0.7s (energy ends at ~0.7s), kill uses Letlev's 0.36s `flesh_06`.
+- **Kill toast:** five pre-created lower-center HUD elements with the fixed text `ENEMY KILLED`. On a kill, claim a free slot, show it for 4s, fade 0.5s, free the slot and slide remaining toasts up. No text is ever generated during play — that is what blanks live elements in SP.
+- **Damage text:** `BODY HIT n` / `HEADSHOT n` / `KILL` below the crosshair is still in the script, but the user has never seen it, confirming that `setText` on a live HUD element does not render in SP. It is harmless and toggled by `hi_text`.
 - **Kill counter:** `KILLS: n` HUD element in the top-right corner (top-left is used by objectives and the "Game Saved" message), incremented once per enemy killed by the player during the current mission. One label per count is created with its text once, then only alpha is toggled during play — rewriting text on a live HUD element blanks it in SP. Labels 0..200 are pre-created at map load; beyond that the pool grows lazily as a fallback (mid-mission element creation does not render text reliably). `self.hi_counted` guards the counter; `hi_dead_confirmed` guards all post-kill feedback.
-- **Toggles:** `hi_enabled`, `hi_text`, `hi_sound`, `hi_count`.
+- **Toggles:** `hi_enabled`, `hi_text`, `hi_sound`, `hi_count`, `hi_toast`.
 
 ## Constraints
 - Write ONLY inside `/e/Mods/CoD2/hitindicator/`. Game directory is read-only (user is playing).
@@ -31,15 +35,15 @@ Singleplayer-only hit feedback for Call of Duty 2 v1.3, with no changes to the g
 6. README documents install paths and toggles.
 
 ## Acceptance
-Loading the mod via `fs_game` in a stock SP map shows a white X on body shots, a red X on headshots, a red X + `KILL` on fatal hits, plus damage text and a `KILLS: n` counter that increments once per confirmed kill. No files in the game install are modified.
+Loading the mod via `fs_game` in a stock SP map shows a white X on body shots, a red X on headshots, a double X of the matching color on lethal hits, a `KILLS: n` counter, and up to five stacked `ENEMY KILLED` toasts. No files in the game install are modified.
 
 ## Verification performed (static; game was running, so not launched)
 1. `_load.gsc` diff vs stock v1.3: exactly one added 3-line block (comment + hook + blank), nothing else.
-2. GSC balance (final version, 265 lines): `_hitindicator.gsc` 18/18 braces, 102/102 parens. `_load.gsc` 348/349 is the stock file's own pre-existing imbalance (comment/`#/` block), unchanged by this mod.
+2. GSC balance (final version, 395 lines): `_hitindicator.gsc` 30/30 braces, 143/143 parens. `_load.gsc` 348/349 is the stock file's own pre-existing imbalance (comment/`#/` block), unchanged by this mod.
 2b. Post-playtest fixes: marker size reduced (24 base / 30 kill, cap 38); `hi_dead_confirmed` set on any lethal notify so scripted-death corpses stop emitting markers; kill counter moved to a global HUD element with 10 Hz refresh, explicit color/alpha and high sort so it stays visible.
 3. Every GSC function used (`precacheShader`, `getcvar`, `setcvar`, `newHudElem`, `getAIArray`, `isdefined`, `waittill`, `setShader`, `scaleOverTime`, `fadeOverTime`, `setText`, `playlocalsound`) verified present in the stock/Letlev corpus. `true`/`false`, `return;`, `+=`, `++`, `continue`, `else if` all verified in stock scripts.
 4. Per-AI watcher pattern cross-checked against Letlev v1.4 `_spawner.gsc` (`self thread maps\_damagefeedback::monitorDamage()` for axis AI).
-5. Sound CSV diff: stock `iw_sound2.csv` + 3 appended rows only; new rows have matching field count; both wavs have valid RIFF/WAVE headers.
+5. Sound CSV diff: stock `iw_sound2.csv` + 3 appended rows only; new rows have matching field count. Five wavs referenced by aliases all have valid RIFF/WAVE headers. CS:GO wav trimmed to 0.70s and resampled from 48kHz to 44.1kHz/2ch/16-bit to match game assets; Letlev sounds are 44.1kHz.
 6. Game directory untouched — all source files were read from IWDs, all writes went to `E:\Mods\CoD2\hitindicator\`.
 
 Runtime verification (in-game) is the remaining step for the user; see README install instructions.
