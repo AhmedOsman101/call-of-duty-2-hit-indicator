@@ -20,10 +20,11 @@ A `KILLS: n` counter is shown in the top-right corner. It counts enemies killed
 by **your** bullets during the current mission, resets at each mission load,
 and cannot double-count the same enemy.
 
-**Options → Game Options** now has a **Recoil** Yes/No toggle. It drives the
-engine's `cg_viewKickScale` cvar: Yes restores the stock view kick, No removes
-it. Only the camera kick is affected; the weapon's own kick animation is
-unchanged.
+**No recoil:** 29 `weapons/sp/*` files are overridden with every
+`hipGunKick*`, `adsGunKick*`, `hipViewKick*` and `adsViewKick*` value set to 0.
+That removes both the weapon-model jump and the camera kick for all
+singleplayer weapons. It is always active from map load; weapon definitions
+are read when the map starts, so a runtime on/off toggle is not possible.
 
 This is **not** an executable and does not patch `CoD2SP_s.exe`. It only adds
 GSC scripts, sound files, and one script hook. Nothing in the game install
@@ -125,8 +126,8 @@ hitindicator/
   PLAN.md                     design + verification plan
   README.md                   this file
   maps/_load.gsc              stock v1.3 file + one hook line
+   weapons/sp/* (29 files) no-recoil weapon definitions
   maps/_hitindicator.gsc      all hit detection and HUD feedback
-   ui/options_game.menu        stock file + Recoil toggle item
   soundaliases/iw_sound2.csv  stock file + 3 appended hit aliases
   sound/misc/hi_body.wav      Letlev 0.13 s body-hit tick
   sound/misc/csgo_head_trim.wav  your CS:GO headshot, trimmed to 0.7 s

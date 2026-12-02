@@ -11,7 +11,7 @@ Singleplayer-only hit feedback for Call of Duty 2 v1.3, with no changes to the g
 5. Show a per-mission kill count (added on user request).
 6. Red X only for headshots; lethal hits get a second offset X (double marker).
 7. Distinct body/head/kill sounds. (Stacked kill toasts were requested, then explicitly dropped.)
-8. In-game Recoil on/off toggle under Options > Game Options.
+9. Remove singleplayer weapon recoil completely.
 
 ## Design
 - **Hook point:** override stock `maps/_load.gsc` (verbatim v1.3 copy + one line). Every SP map calls `maps\_load::main()`, so a single hook covers the whole campaign. Pattern taken from Letlev Edition v1.4 (`thread maps\_damagefeedback::init();`).
@@ -20,7 +20,7 @@ Singleplayer-only hit feedback for Call of Duty 2 v1.3, with no changes to the g
 - **Sound:** optional, via custom aliases appended to a verbatim copy of `iw_sound2.csv`. Body uses Letlev's 0.13s `head_marker_v2a`, headshot uses the user's CS:GO wav trimmed from 1.97s to 0.7s (energy ends at ~0.7s), kill uses Letlev's 0.36s `flesh_06`.
 - **Damage text:** `BODY HIT n` / `HEADSHOT n` / `KILL` below the crosshair is still in the script, but the user has never seen it, confirming that `setText` on a live HUD element does not render in SP. It is harmless and toggled by `hi_text`.
 - **Kill counter:** `KILLS: n` HUD element in the top-right corner (top-left is used by objectives and the "Game Saved" message), incremented once per enemy killed by the player during the current mission. One label per count is created with its text once, then only alpha is toggled during play — rewriting text on a live HUD element blanks it in SP. Labels 0..200 are pre-created at map load; beyond that the pool grows lazily as a fallback (mid-mission element creation does not render text reliably). `self.hi_counted` guards the counter; `hi_dead_confirmed` guards all post-kill feedback.
-- **Recoil toggle:** override `ui/options_game.menu` (verbatim stock + two itemDefs at rect y=75). A Yes/No item bound to the engine cvar `cg_viewKickScale`; No sets view kick to 0, Yes restores it. Weapon-model kick is untouched.
+- **No recoil:** reference implementation = ModDB "No Recoil v1" (`zzz_no_recoil.iwd`), which zeroes `hip/ads Gun/View Kick*` fields in `weapons/mp/*`. Applied the same edit to the 29 stock `weapons/sp/*` files that contain kick fields (862 values), leaving every other field byte-identical. Always active; no runtime toggle is possible because weapon files load at map start.
 - **Toggles:** `hi_enabled`, `hi_text`, `hi_sound`, `hi_count`.
 
 ## Constraints
@@ -40,7 +40,7 @@ Loading the mod via `fs_game` in a stock SP map shows a white X on body shots, a
 
 ## Verification performed (static; game was running, so not launched)
 1. `_load.gsc` diff vs stock v1.3: exactly one added 3-line block (comment + hook + blank), nothing else.
-2. GSC balance (final version, 298 lines): `_hitindicator.gsc` 21/21 braces, 111/111 parens. Kill-toast code fully removed. `ui/options_game.menu` is verbatim stock + one 48-line block, 51/51 braces, CRLF preserved. `_load.gsc` 348/349 is the stock file's own pre-existing imbalance (comment/`#/` block), unchanged by this mod.
+2. GSC balance (final version, 298 lines): `_hitindicator.gsc` 21/21 braces, 111/111 parens. Kill-toast code fully removed. No UI menu override remains. 29 SP weapon files override stock, with only kick fields changed (verified by tokenized diff: 0 unexpected changes). `_load.gsc` 348/349 is the stock file's own pre-existing imbalance (comment/`#/` block), unchanged by this mod.
 2b. Post-playtest fixes: marker size reduced (24 base / 30 kill, cap 38); `hi_dead_confirmed` set on any lethal notify so scripted-death corpses stop emitting markers; kill counter moved to a global HUD element with 10 Hz refresh, explicit color/alpha and high sort so it stays visible.
 3. Every GSC function used (`precacheShader`, `getcvar`, `setcvar`, `newHudElem`, `getAIArray`, `isdefined`, `waittill`, `setShader`, `scaleOverTime`, `fadeOverTime`, `setText`, `playlocalsound`) verified present in the stock/Letlev corpus. `true`/`false`, `return;`, `+=`, `++`, `continue`, `else if` all verified in stock scripts.
 4. Per-AI watcher pattern cross-checked against Letlev v1.4 `_spawner.gsc` (`self thread maps\_damagefeedback::monitorDamage()` for axis AI).
