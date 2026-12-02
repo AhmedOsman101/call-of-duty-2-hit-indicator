@@ -34,6 +34,10 @@ init()
 		setcvar( "hi_sound", "1" );
 	if ( getcvar( "hi_count" ) == "" )
 		setcvar( "hi_count", "1" );
+	// Friendly fire is allowed by default. Set to 0 to restore the stock
+	// mission-fail behaviour (maps/_spawner.gsc reads this cvar).
+	if ( getcvar( "friendly_fire" ) == "" )
+		setcvar( "friendly_fire", "1" );
 
 	if ( getcvar( "hi_enabled" ) != "1" )
 		return;

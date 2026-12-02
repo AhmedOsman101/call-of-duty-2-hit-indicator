@@ -1,4 +1,4 @@
-# CoD2 Hit Indicators — Implementation Plan
+# CoD2 SP Tweaks — Implementation Plan (folder/repo still `hitindicator`)
 
 ## Goal
 Singleplayer-only hit feedback for Call of Duty 2 v1.3, with no changes to the game install.
@@ -12,6 +12,7 @@ Singleplayer-only hit feedback for Call of Duty 2 v1.3, with no changes to the g
 6. Red X only for headshots; lethal hits get a second offset X (double marker).
 7. Distinct body/head/kill sounds. (Stacked kill toasts were requested, then explicitly dropped.)
 9. Remove singleplayer weapon recoil completely.
+10. Allow accidental friendly fire without failing the mission.
 
 ## Design
 - **Hook point:** override stock `maps/_load.gsc` (verbatim v1.3 copy + one line). Every SP map calls `maps\_load::main()`, so a single hook covers the whole campaign. Pattern taken from Letlev Edition v1.4 (`thread maps\_damagefeedback::init();`).
@@ -21,7 +22,8 @@ Singleplayer-only hit feedback for Call of Duty 2 v1.3, with no changes to the g
 - **Damage text:** `BODY HIT n` / `HEADSHOT n` / `KILL` below the crosshair is still in the script, but the user has never seen it, confirming that `setText` on a live HUD element does not render in SP. It is harmless and toggled by `hi_text`.
 - **Kill counter:** `KILLS: n` HUD element in the top-right corner (top-left is used by objectives and the "Game Saved" message), incremented once per enemy killed by the player during the current mission. One label per count is created with its text once, then only alpha is toggled during play — rewriting text on a live HUD element blanks it in SP. Labels 0..200 are pre-created at map load; beyond that the pool grows lazily as a fallback (mid-mission element creation does not render text reliably). `self.hi_counted` guards the counter; `hi_dead_confirmed` guards all post-kill feedback.
 - **No recoil:** reference implementation = ModDB "No Recoil v1" (`zzz_no_recoil.iwd`), which zeroes `hip/ads Gun/View Kick*` fields in `weapons/mp/*`. Applied the same edit to the 29 stock `weapons/sp/*` files that contain kick fields (862 values), leaving every other field byte-identical. Always active; no runtime toggle is possible because weapon files load at map start.
-- **Toggles:** `hi_enabled`, `hi_text`, `hi_sound`, `hi_count`.
+- **Friendly fire:** override `maps/_spawner.gsc` (verbatim stock + 5 lines). `killfriends_missionfail()` returns immediately when `getcvarint("friendly_fire") == 1` — the same guard Letlev Edition uses. `friendly_fire` defaults to 1, set to 0 to restore stock mission-fail behaviour.
+- **Toggles:** `hi_enabled`, `hi_text`, `hi_sound`, `hi_count`, `friendly_fire`.
 
 ## Constraints
 - Write ONLY inside `/e/Mods/CoD2/hitindicator/`. Game directory is read-only (user is playing).
@@ -40,7 +42,7 @@ Loading the mod via `fs_game` in a stock SP map shows a white X on body shots, a
 
 ## Verification performed (static; game was running, so not launched)
 1. `_load.gsc` diff vs stock v1.3: exactly one added 3-line block (comment + hook + blank), nothing else.
-2. GSC balance (final version, 298 lines): `_hitindicator.gsc` 21/21 braces, 111/111 parens. Kill-toast code fully removed. No UI menu override remains. 29 SP weapon files override stock, with only kick fields changed (verified by tokenized diff: 0 unexpected changes). `_load.gsc` 348/349 is the stock file's own pre-existing imbalance (comment/`#/` block), unchanged by this mod.
+2. GSC balance (final version): `_hitindicator.gsc` 363 lines, 22/22 braces, 172/172 parens. `_spawner.gsc` is verbatim stock + one 5-line guard, 545/545 braces and 2862/2862 parens. Kill-toast code fully removed. No UI menu override remains. 29 SP weapon files override stock, with only kick fields changed (verified by tokenized diff: 0 unexpected changes). `_load.gsc` 348/349 is the stock file's own pre-existing imbalance (comment/`#/` block), unchanged by this mod.
 2b. Post-playtest fixes: marker size reduced (24 base / 30 kill, cap 38); `hi_dead_confirmed` set on any lethal notify so scripted-death corpses stop emitting markers; kill counter moved to a global HUD element with 10 Hz refresh, explicit color/alpha and high sort so it stays visible.
 3. Every GSC function used (`precacheShader`, `getcvar`, `setcvar`, `newHudElem`, `getAIArray`, `isdefined`, `waittill`, `setShader`, `scaleOverTime`, `fadeOverTime`, `setText`, `playlocalsound`) verified present in the stock/Letlev corpus. `true`/`false`, `return;`, `+=`, `++`, `continue`, `else if` all verified in stock scripts.
 4. Per-AI watcher pattern cross-checked against Letlev v1.4 `_spawner.gsc` (`self thread maps\_damagefeedback::monitorDamage()` for axis AI).

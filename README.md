@@ -1,6 +1,9 @@
-# CoD2 Hit Indicators (singleplayer)
+# CoD2 SP Tweaks (formerly Hit Indicators)
 
-A small, standalone hit feedback mod for **Call of Duty 2 v1.3 (singleplayer)**.
+A small, standalone mod for **Call of Duty 2 v1.3 (singleplayer)**. It adds hit
+feedback, a kill counter, zero weapon recoil, and allows accidental friendly
+fire without failing the mission. The folder, repo, and `fs_game` name remain
+`hitindicator` for compatibility with existing saves and shortcuts.
 
 When one of your bullets hits an enemy:
 
@@ -25,6 +28,12 @@ and cannot double-count the same enemy.
 That removes both the weapon-model jump and the camera kick for all
 singleplayer weapons. It is always active from map load; weapon definitions
 are read when the map starts, so a runtime on/off toggle is not possible.
+
+**Friendly fire:** accidentally shooting an ally no longer fails the mission.
+`maps/_spawner.gsc` is overridden with one guard at the start of
+`killfriends_missionfail()`, reading the same `friendly_fire` cvar Letlev
+Edition uses. It defaults to `1` (allowed); set `friendly_fire 0` in the
+console to restore the stock mission-fail behaviour.
 
 This is **not** an executable and does not patch `CoD2SP_s.exe`. It only adds
 GSC scripts, sound files, and one script hook. Nothing in the game install
@@ -77,6 +86,7 @@ restart (the HUD elements are created at map load).
 | `hi_text` | `1` | Show damage text under the crosshair. |
 | `hi_sound` | `1` | Play hit / headshot / kill sounds. |
 | `hi_count` | `1` | Show the per-mission `KILLS: n` counter. |
+| `friendly_fire` | `1` | Allow accidental friendly hits without failing the mission. `0` restores stock behaviour. |
 
 Example: `set hi_text 0` if you only want the X marker.
 
@@ -127,6 +137,7 @@ hitindicator/
   README.md                   this file
   maps/_load.gsc              stock v1.3 file + one hook line
    weapons/sp/* (29 files) no-recoil weapon definitions
+   maps/_spawner.gsc           stock file + friendly_fire guard
   maps/_hitindicator.gsc      all hit detection and HUD feedback
   soundaliases/iw_sound2.csv  stock file + 3 appended hit aliases
   sound/misc/hi_body.wav      Letlev 0.13 s body-hit tick
