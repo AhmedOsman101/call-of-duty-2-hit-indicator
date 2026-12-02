@@ -12,14 +12,13 @@
 //
 // Feedback: white X on body hits, red X on headshots. A lethal hit flashes a
 // second, slightly offset X (double marker) regardless of hit location.
-// Kill toasts stack in the lower-center of the screen. Sounds are optional.
+// Sounds are optional.
 //
 // Console cvars (set them before a map or change them in-game):
 //   hi_enabled  1/0  master switch               (default 1)
 //   hi_text     1/0  damage text under crosshair  (default 1)
 //   hi_sound    1/0  hit / head / kill sounds     (default 1)
 //   hi_count    1/0  per-mission kill counter     (default 1)
-//   hi_toast    1/0  stacked kill toasts          (default 1)
 // ==========================================================================
 
 init()
@@ -35,8 +34,6 @@ init()
 		setcvar( "hi_sound", "1" );
 	if ( getcvar( "hi_count" ) == "" )
 		setcvar( "hi_count", "1" );
-	if ( getcvar( "hi_toast" ) == "" )
-		setcvar( "hi_toast", "1" );
 
 	if ( getcvar( "hi_enabled" ) != "1" )
 		return;
@@ -99,34 +96,6 @@ init()
 		// single-mission kill count.
 		for ( i = 0; i <= 200; i++ )
 			hi_createKillLabel( i );
-	}
-
-	// Five lower-center toast slots. Each has a fixed label; only alpha and
-	// position change during play, so no text is ever rewritten at runtime.
-	if ( getcvar( "hi_toast" ) == "1" )
-	{
-		level.hi_toasts = [];
-		for ( i = 0; i < 5; i++ )
-		{
-			toast = newHudElem();
-			toast.alignX = "center";
-			toast.alignY = "middle";
-			toast.horzAlign = "center";
-			toast.vertAlign = "bottom";
-			toast.x = 0;
-			toast.y = -60 - i * 24;
-			toast.fontScale = 1;
-			toast.color = ( 1, 1, 1 );
-			toast.alpha = 0;
-			toast.sort = 30;
-			toast setText( "ENEMY KILLED" );
-
-			slot = spawnstruct();
-			slot.elem = toast;
-			slot.busy = false;
-			slot.gen = 0;
-			level.hi_toasts[i] = slot;
-		}
 	}
 
 	// Consecutive hits grow the X slightly (capped), reset on a kill.
@@ -197,71 +166,6 @@ hi_refreshCounter()
 	}
 }
 
-// --- Kill toasts -----------------------------------------------------------
-// Each toast is a pre-created HUD element with fixed text. We only move it,
-// fade it and toggle alpha -- never setText on a live element.
-
-hi_showToast()
-{
-	if ( getcvar( "hi_toast" ) != "1" )
-		return;
-	if ( !isdefined( level.hi_toasts ) )
-		return;
-
-	index = -1;
-	for ( i = 0; i < level.hi_toasts.size; i++ )
-	{
-		if ( !level.hi_toasts[i].busy )
-		{
-			index = i;
-			break;
-		}
-	}
-	if ( index == -1 )
-		index = 0; // all slots busy: recycle the oldest one
-
-	gen = level.hi_toasts[index].gen + 1;
-	level.hi_toasts[index].gen = gen;
-	level.hi_toasts[index] thread hi_toastLife( index, gen );
-}
-
-hi_toastLife( index, gen )
-{
-	slot = level.hi_toasts[index];
-	slot.busy = true;
-	hi_layoutToasts();
-	slot.elem.alpha = 1;
-
-	wait 4;
-	if ( slot.gen != gen )
-		return;
-
-	slot.elem fadeOverTime( 0.5 );
-	slot.elem.alpha = 0;
-	wait 0.5;
-	if ( slot.gen != gen )
-		return;
-
-	slot.busy = false;
-	hi_layoutToasts();
-}
-
-hi_layoutToasts()
-{
-	if ( !isdefined( level.hi_toasts ) )
-		return;
-
-	n = 0;
-	for ( i = 0; i < level.hi_toasts.size; i++ )
-	{
-		if ( level.hi_toasts[i].busy )
-		{
-			level.hi_toasts[i].elem.y = -60 - n * 24;
-			n++;
-		}
-	}
-}
-
 hi_watchVictim()
 {
 	for ( ;; )
@@ -328,7 +232,7 @@ hi_feedback( damage, head, killed )
 		level.hi_size = 24;
 
 		// Count each enemy once. hi_dead_confirmed already blocks repeat
-		// notifies; this is a second guard for the counter/toast.
+		// notifies; this is a second guard for the counter itself.
 		if ( !isdefined( self.hi_counted ) )
 		{
 			self.hi_counted = true;
@@ -337,7 +241,6 @@ hi_feedback( damage, head, killed )
 				level.hi_kills++;
 				hi_refreshCounter();
 			}
-			hi_showToast();
 		}
 	}
 	else if ( head )

@@ -20,9 +20,10 @@ A `KILLS: n` counter is shown in the top-right corner. It counts enemies killed
 by **your** bullets during the current mission, resets at each mission load,
 and cannot double-count the same enemy.
 
-Each kill also raises an `ENEMY KILLED` toast at the lower center of the screen.
-Up to five toasts stack and slide up as older ones expire (4s visible, 0.5s
-fade). Toast text is fixed and never rewritten during play.
+**Options → Game Options** now has a **Recoil** Yes/No toggle. It drives the
+engine's `cg_viewKickScale` cvar: Yes restores the stock view kick, No removes
+it. Only the camera kick is affected; the weapon's own kick animation is
+unchanged.
 
 This is **not** an executable and does not patch `CoD2SP_s.exe`. It only adds
 GSC scripts, sound files, and one script hook. Nothing in the game install
@@ -75,7 +76,6 @@ restart (the HUD elements are created at map load).
 | `hi_text` | `1` | Show damage text under the crosshair. |
 | `hi_sound` | `1` | Play hit / headshot / kill sounds. |
 | `hi_count` | `1` | Show the per-mission `KILLS: n` counter. |
-| `hi_toast` | `1` | Show stacked `ENEMY KILLED` toasts. |
 
 Example: `set hi_text 0` if you only want the X marker.
 
@@ -126,6 +126,7 @@ hitindicator/
   README.md                   this file
   maps/_load.gsc              stock v1.3 file + one hook line
   maps/_hitindicator.gsc      all hit detection and HUD feedback
+   ui/options_game.menu        stock file + Recoil toggle item
   soundaliases/iw_sound2.csv  stock file + 3 appended hit aliases
   sound/misc/hi_body.wav      Letlev 0.13 s body-hit tick
   sound/misc/csgo_head_trim.wav  your CS:GO headshot, trimmed to 0.7 s
