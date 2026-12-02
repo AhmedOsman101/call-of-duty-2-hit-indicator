@@ -1,0 +1,5 @@
+# CoD2's UI and sound-alias files ship with CRLF line endings.
+*.menu text eol=crlf
+*.csv  text eol=crlf
+*.gsc  text eol=crlf
+*.md   text eol=lf
