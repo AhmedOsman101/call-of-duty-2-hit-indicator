@@ -80,65 +80,31 @@ init()
 	player.hi_crosshair2.sort = 19;
 	player.hi_crosshair2 setShader( "damage_feedback", 24, 24 );
 
-	// Damage label (localized) just below the crosshair.
-	player.hi_dmglabel = newHudElem( player );
-	player.hi_dmglabel.alignX = "center";
-	player.hi_dmglabel.alignY = "middle";
-	player.hi_dmglabel.horzAlign = "center";
-	player.hi_dmglabel.vertAlign = "middle";
-	player.hi_dmglabel.x = -55;
-	player.hi_dmglabel.y = 32;
-	player.hi_dmglabel.fontScale = 0.7;
-	player.hi_dmglabel.alpha = 0;
-	player.hi_dmglabel.archived = true;
-	player.hi_dmglabel.sort = 21;
-	player.hi_dmglabel setText( "" );
+	// Damage readout. One element per label variant, each with a localized
+	// label plus setValue() for the number — the same pattern stock uses in
+	// decoytown.gsc ("vehicles remaining: " + number), so label and number
+	// always sit together instead of drifting apart as separate elements.
+	player.hi_dmgElements = [];
+	hi_createDmgElem( player, &"HITINDICATOR_BODY_HIT" );
+	hi_createDmgElem( player, &"HITINDICATOR_HEADSHOT" );
+	hi_createDmgElem( player, &"HITINDICATOR_KILL" );
+	hi_createDmgElem( player, &"HITINDICATOR_HEADSHOT_KILL" );
 
-	// Damage number (digits only, no localization needed) just right of label.
-	player.hi_dmgnum = newHudElem( player );
-	player.hi_dmgnum.alignX = "center";
-	player.hi_dmgnum.alignY = "middle";
-	player.hi_dmgnum.horzAlign = "center";
-	player.hi_dmgnum.vertAlign = "middle";
-	player.hi_dmgnum.x = 30;
-	player.hi_dmgnum.y = 32;
-	player.hi_dmgnum.fontScale = 0.7;
-	player.hi_dmgnum.alpha = 0;
-	player.hi_dmgnum.archived = true;
-	player.hi_dmgnum.sort = 21;
-	player.hi_dmgnum setText( "" );
-
-	// Kill counter label (localized "KILLS") top-right.
+	// Kill counter (localized label + numeric value in one element).
 	if ( getcvar( "hi_count" ) == "1" )
 	{
-		level.hi_killsLabel = newHudElem();
-		level.hi_killsLabel.alignX = "right";
-		level.hi_killsLabel.alignY = "top";
-		level.hi_killsLabel.horzAlign = "right";
-		level.hi_killsLabel.vertAlign = "top";
-		level.hi_killsLabel.x = -70;
-		level.hi_killsLabel.y = 12;
-		level.hi_killsLabel.fontScale = 0.7;
-		level.hi_killsLabel.color = ( 1, 1, 1 );
-		level.hi_killsLabel.alpha = 1;
-		level.hi_killsLabel.archived = true;
-		level.hi_killsLabel.sort = 100;
-		level.hi_killsLabel setText( &"HITINDICATOR_KILLS" );
-
-		// Kill counter number (digits only) right of label.
-		level.hi_killsNum = newHudElem();
-		level.hi_killsNum.alignX = "right";
-		level.hi_killsNum.alignY = "top";
-		level.hi_killsNum.horzAlign = "right";
-		level.hi_killsNum.vertAlign = "top";
-		level.hi_killsNum.x = -5;
-		level.hi_killsNum.y = 12;
-		level.hi_killsNum.fontScale = 0.7;
-		level.hi_killsNum.color = ( 1, 1, 1 );
-		level.hi_killsNum.alpha = 1;
-		level.hi_killsNum.archived = true;
-		level.hi_killsNum.sort = 100;
-		level.hi_killsNum setText( "0" );
+		level.hi_killsHud = newHudElem();
+		level.hi_killsHud.alignX = "right";
+		level.hi_killsHud.alignY = "top";
+		level.hi_killsHud.x = 690;
+		level.hi_killsHud.y = 12;
+		level.hi_killsHud.fontScale = 1.0;
+		level.hi_killsHud.color = ( 1, 1, 1 );
+		level.hi_killsHud.alpha = 1;
+		level.hi_killsHud.archived = true;
+		level.hi_killsHud.sort = 100;
+		level.hi_killsHud.label = &"HITINDICATOR_KILLS";
+		level.hi_killsHud setValue( 0 );
 	}
 
 	// Consecutive hits grow the X slightly (capped), reset on a kill.
@@ -170,13 +136,32 @@ hi_monitorDamage()
 	}
 }
 
+// Creates one damage readout element with a localized label and a numeric
+// value. Stock decoytown.gsc does exactly this, so the text stays together.
+hi_createDmgElem( player, label )
+{
+	elem = newHudElem( player );
+	elem.alignX = "center";
+	elem.alignY = "middle";
+	elem.x = 320;
+	elem.y = 285;
+	elem.fontScale = 0.7;
+	elem.color = ( 1, 1, 1 );
+	elem.alpha = 0;
+	elem.archived = true;
+	elem.sort = 21;
+	elem.label = label;
+	elem setValue( 0 );
+	player.hi_dmgElements[player.hi_dmgElements.size] = elem;
+}
+
 hi_refreshCounter()
 {
 	if ( getcvar( "hi_count" ) != "1" )
 		return;
 	if ( !isdefined( level.hi_kills ) )
 		level.hi_kills = 0;
-	if ( !isdefined( level.hi_killsNum ) )
+	if ( !isdefined( level.hi_killsHud ) )
 		return;
 
 	// Only refresh when the value actually changed.
@@ -184,12 +169,9 @@ hi_refreshCounter()
 		return;
 	level.hi_kills_last = level.hi_kills;
 
-	// "" + int coerces the number to a string (otherwise the engine treats it
-	// as a localized string index and crashes with "localized string not
-	// precached").
-	level.hi_killsNum setText( "" + level.hi_kills );
-	level.hi_killsNum.color = ( 1, 1, 1 );
-	level.hi_killsNum.alpha = 1;
+	level.hi_killsHud setValue( level.hi_kills );
+	level.hi_killsHud.color = ( 1, 1, 1 );
+	level.hi_killsHud.alpha = 1;
 }
 
 hi_watchVictim()
@@ -251,9 +233,9 @@ hi_feedback( damage, head, killed )
 		if ( head )
 			color = ( 1, 0, 0 );
 		size = 30;
-		labelKey = &"HITINDICATOR_KILL";
+		dmgIndex = 2;
 		if ( head )
-			labelKey = &"HITINDICATOR_HEADSHOT_KILL";
+			dmgIndex = 3;
 		sound = "hi_kill";
 		level.hi_size = 24;
 
@@ -273,7 +255,7 @@ hi_feedback( damage, head, killed )
 	{
 		color = ( 1, 0, 0 );
 		size = level.hi_size;
-		labelKey = &"HITINDICATOR_HEADSHOT";
+		dmgIndex = 1;
 		sound = "hi_head";
 		level.hi_size += 3;
 		if ( level.hi_size > 38 )
@@ -283,7 +265,7 @@ hi_feedback( damage, head, killed )
 	{
 		color = ( 1, 1, 1 );
 		size = level.hi_size;
-		labelKey = &"HITINDICATOR_BODY_HIT";
+		dmgIndex = 0;
 		sound = "hi_hit";
 		level.hi_size += 2;
 		if ( level.hi_size > 38 )
@@ -312,17 +294,16 @@ hi_feedback( damage, head, killed )
 
 	if ( getcvar( "hi_text" ) == "1" )
 	{
-		player.hi_dmglabel.color = color;
-		player.hi_dmglabel setText( labelKey );
-		player.hi_dmglabel.alpha = 1;
-		player.hi_dmglabel fadeOverTime( 0.9 );
-		player.hi_dmglabel.alpha = 0;
+		// Show only the matching label element, then set its numeric value.
+		for ( i = 0; i < player.hi_dmgElements.size; i++ )
+			player.hi_dmgElements[i].alpha = 0;
 
-		player.hi_dmgnum.color = color;
-		player.hi_dmgnum setText( "" + damage );
-		player.hi_dmgnum.alpha = 1;
-		player.hi_dmgnum fadeOverTime( 0.9 );
-		player.hi_dmgnum.alpha = 0;
+		elem = player.hi_dmgElements[dmgIndex];
+		elem.color = color;
+		elem setValue( int( damage ) );
+		elem.alpha = 1;
+		elem fadeOverTime( 0.9 );
+		elem.alpha = 0;
 	}
 
 	if ( getcvar( "hi_sound" ) == "1" )
