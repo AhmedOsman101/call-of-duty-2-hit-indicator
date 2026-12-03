@@ -99,6 +99,10 @@ Example: `set hi_text 0` if you only want the X marker.
   makes this mod's file win; do not also load another mod that replaces
   `_load.gsc` at the same time. The two hitmarker implementations are otherwise
   independent — you do not need Letlev for this mod.
+- **Localized strings:** `localized_english_iw15.iwd` (plus a loose copy at
+  `localizedstrings/hitindicator.str`) supplies the `BODY HIT`, `HEADSHOT`,
+  `KILL`, `HEADSHOT KILL` and `KILLS` labels. Keep both files together when
+  copying the mod; without them the text falls back to raw keys or errors.
 - **Multiplayer:** the hook is in the SP load script, so MP is untouched.
 - **Game version:** built against the stock v1.3 files in this installation
   (`maps/_load.gsc`, `soundaliases/iw_sound2.csv`). Using a different version
@@ -117,7 +121,8 @@ Example: `set hi_text 0` if you only want the X marker.
   mod is active load without this warning.
 - **No marker at all:** confirm you launched with `+set fs_game mods/hitindicator`
   and that `hi_enabled` is `1`. Check the console for GSC script errors.
-- **Marker shows but no text:** `hi_text` is `0`.
+- **Marker shows but no text:** `hi_text` is `0`, or the localized strings did
+  not load — check `console.log` for `localized string ... not precached`.
 - **Marker shows but no sound:** `hi_sound` is `0`, or the game did not load the
   custom sound aliases. Visual feedback still works; sound is optional.
 - **Headshots show white X:** the engine reports `damageLocation` as `helmet`

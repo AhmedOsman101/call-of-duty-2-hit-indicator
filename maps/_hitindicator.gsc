@@ -1,5 +1,5 @@
 // ==========================================================================
-// CoD2 Hit Indicators v1.0  --  singleplayer only
+// CoD2 SP Tweaks v1.0  --  singleplayer only
 //
 // Drop-in GSC for Call of Duty 2 v1.3. Hooked from maps/_load.gsc::main().
 //
@@ -12,6 +12,7 @@
 //
 // Feedback: white X on body hits, red X on headshots. A lethal hit flashes a
 // second, slightly offset X (double marker) regardless of hit location.
+// Kill counter and damage text use localized labels + digit-only numbers.
 // Sounds are optional.
 //
 // Console cvars (set them before a map or change them in-game):
@@ -19,11 +20,17 @@
 //   hi_text     1/0  damage text under crosshair  (default 1)
 //   hi_sound    1/0  hit / head / kill sounds     (default 1)
 //   hi_count    1/0  per-mission kill counter     (default 1)
+//   friendly_fire 1/0 allow accidental ally hits (default 1)
 // ==========================================================================
 
 init()
 {
 	precacheShader( "damage_feedback" );
+	precacheString( &"HITINDICATOR_BODY_HIT" );
+	precacheString( &"HITINDICATOR_HEADSHOT" );
+	precacheString( &"HITINDICATOR_KILL" );
+	precacheString( &"HITINDICATOR_HEADSHOT_KILL" );
+	precacheString( &"HITINDICATOR_KILLS" );
 
 	// Only create cvars when missing, so config files can override them.
 	if ( getcvar( "hi_enabled" ) == "" )
@@ -73,33 +80,65 @@ init()
 	player.hi_crosshair2.sort = 19;
 	player.hi_crosshair2 setShader( "damage_feedback", 24, 24 );
 
-	// Damage readout just below the crosshair.
-	player.hi_dmgtext = newHudElem( player );
-	player.hi_dmgtext.alignX = "center";
-	player.hi_dmgtext.alignY = "middle";
-	player.hi_dmgtext.horzAlign = "center";
-	player.hi_dmgtext.vertAlign = "middle";
-	player.hi_dmgtext.x = 0;
-	player.hi_dmgtext.y = 32;
-	player.hi_dmgtext.fontScale = 1;
-	player.hi_dmgtext.alpha = 0;
-	player.hi_dmgtext.archived = true;
-	player.hi_dmgtext.sort = 21;
-	player.hi_dmgtext setText( "" );
+	// Damage label (localized) just below the crosshair.
+	player.hi_dmglabel = newHudElem( player );
+	player.hi_dmglabel.alignX = "center";
+	player.hi_dmglabel.alignY = "middle";
+	player.hi_dmglabel.horzAlign = "center";
+	player.hi_dmglabel.vertAlign = "middle";
+	player.hi_dmglabel.x = -55;
+	player.hi_dmglabel.y = 32;
+	player.hi_dmglabel.fontScale = 0.7;
+	player.hi_dmglabel.alpha = 0;
+	player.hi_dmglabel.archived = true;
+	player.hi_dmglabel.sort = 21;
+	player.hi_dmglabel setText( "" );
 
-	// Per-mission kill counter, top-right corner (top-left is occupied by
-	// objectives and the "Game Saved" message). One HUD element per count is
-	// created once with its text, then only alpha is toggled during play -- in
-	// SP, calling setText again on a live element can blank it. Labels 0..200
-	// are created at map load; beyond that the pool grows lazily as a fallback.
+	// Damage number (digits only, no localization needed) just right of label.
+	player.hi_dmgnum = newHudElem( player );
+	player.hi_dmgnum.alignX = "center";
+	player.hi_dmgnum.alignY = "middle";
+	player.hi_dmgnum.horzAlign = "center";
+	player.hi_dmgnum.vertAlign = "middle";
+	player.hi_dmgnum.x = 30;
+	player.hi_dmgnum.y = 32;
+	player.hi_dmgnum.fontScale = 0.7;
+	player.hi_dmgnum.alpha = 0;
+	player.hi_dmgnum.archived = true;
+	player.hi_dmgnum.sort = 21;
+	player.hi_dmgnum setText( "" );
+
+	// Kill counter label (localized "KILLS") top-right.
 	if ( getcvar( "hi_count" ) == "1" )
 	{
-		level.hi_killLabels = [];
-		// Build the whole pool at map load. Elements created mid-mission do
-		// not render their text reliably, so pre-create well past any normal
-		// single-mission kill count.
-		for ( i = 0; i <= 200; i++ )
-			hi_createKillLabel( i );
+		level.hi_killsLabel = newHudElem();
+		level.hi_killsLabel.alignX = "right";
+		level.hi_killsLabel.alignY = "top";
+		level.hi_killsLabel.horzAlign = "right";
+		level.hi_killsLabel.vertAlign = "top";
+		level.hi_killsLabel.x = -70;
+		level.hi_killsLabel.y = 12;
+		level.hi_killsLabel.fontScale = 0.7;
+		level.hi_killsLabel.color = ( 1, 1, 1 );
+		level.hi_killsLabel.alpha = 1;
+		level.hi_killsLabel.archived = true;
+		level.hi_killsLabel.sort = 100;
+		level.hi_killsLabel setText( &"HITINDICATOR_KILLS" );
+
+		// Kill counter number (digits only) right of label.
+		level.hi_killsNum = newHudElem();
+		level.hi_killsNum.alignX = "right";
+		level.hi_killsNum.alignY = "top";
+		level.hi_killsNum.horzAlign = "right";
+		level.hi_killsNum.vertAlign = "top";
+		level.hi_killsNum.x = -5;
+		level.hi_killsNum.y = 12;
+		level.hi_killsNum.fontScale = 0.7;
+		level.hi_killsNum.color = ( 1, 1, 1 );
+		level.hi_killsNum.alpha = 1;
+		level.hi_killsNum.archived = true;
+		level.hi_killsNum.sort = 100;
+		level.hi_killsNum setText( "0" );
 	}
 
 	// Consecutive hits grow the X slightly (capped), reset on a kill.
@@ -123,29 +162,12 @@ hi_monitorDamage()
 			guys[i] thread hi_watchVictim();
 		}
 
-		// Do not rewrite the counter text here. Repeatedly calling setText on
-		// the same HUD element blanks it in SP; it is updated once per kill.
+		// Re-assert kill counter number each tick. Some scripted HUD changes
+		// during a mission can blank a text element; this keeps it on screen.
+		hi_refreshCounter();
+
 		wait 0.1;
 	}
-}
-
-// Creates one static label for a given kill count. setText is only ever
-// called here, at element creation -- never on an element already on screen.
-hi_createKillLabel( index )
-{
-	elem = newHudElem();
-	elem.alignX = "right";
-	elem.alignY = "top";
-	elem.horzAlign = "right";
-	elem.vertAlign = "top";
-	elem.x = -12;
-	elem.y = 12;
-	elem.fontScale = 1;
-	elem.color = ( 1, 1, 1 );
-	elem.alpha = 0;
-	elem.sort = 100;
-	elem setText( "KILLS: " + index );
-	level.hi_killLabels[level.hi_killLabels.size] = elem;
 }
 
 hi_refreshCounter()
@@ -154,20 +176,20 @@ hi_refreshCounter()
 		return;
 	if ( !isdefined( level.hi_kills ) )
 		level.hi_kills = 0;
-	if ( !isdefined( level.hi_killLabels ) )
+	if ( !isdefined( level.hi_killsNum ) )
 		return;
 
-	// Grow the pool as needed; a new element gets its text at creation.
-	while ( level.hi_killLabels.size <= level.hi_kills )
-		hi_createKillLabel( level.hi_killLabels.size );
+	// Only refresh when the value actually changed.
+	if ( isdefined( level.hi_kills_last ) && level.hi_kills_last == level.hi_kills )
+		return;
+	level.hi_kills_last = level.hi_kills;
 
-	for ( i = 0; i < level.hi_killLabels.size; i++ )
-	{
-		if ( i == level.hi_kills )
-			level.hi_killLabels[i].alpha = 1;
-		else
-			level.hi_killLabels[i].alpha = 0;
-	}
+	// "" + int coerces the number to a string (otherwise the engine treats it
+	// as a localized string index and crashes with "localized string not
+	// precached").
+	level.hi_killsNum setText( "" + level.hi_kills );
+	level.hi_killsNum.color = ( 1, 1, 1 );
+	level.hi_killsNum.alpha = 1;
 }
 
 hi_watchVictim()
@@ -229,9 +251,9 @@ hi_feedback( damage, head, killed )
 		if ( head )
 			color = ( 1, 0, 0 );
 		size = 30;
-		label = "KILL";
+		labelKey = &"HITINDICATOR_KILL";
 		if ( head )
-			label = "HEADSHOT KILL";
+			labelKey = &"HITINDICATOR_HEADSHOT_KILL";
 		sound = "hi_kill";
 		level.hi_size = 24;
 
@@ -251,7 +273,7 @@ hi_feedback( damage, head, killed )
 	{
 		color = ( 1, 0, 0 );
 		size = level.hi_size;
-		label = "HEADSHOT  " + damage;
+		labelKey = &"HITINDICATOR_HEADSHOT";
 		sound = "hi_head";
 		level.hi_size += 3;
 		if ( level.hi_size > 38 )
@@ -261,7 +283,7 @@ hi_feedback( damage, head, killed )
 	{
 		color = ( 1, 1, 1 );
 		size = level.hi_size;
-		label = "BODY HIT  " + damage;
+		labelKey = &"HITINDICATOR_BODY_HIT";
 		sound = "hi_hit";
 		level.hi_size += 2;
 		if ( level.hi_size > 38 )
@@ -290,11 +312,17 @@ hi_feedback( damage, head, killed )
 
 	if ( getcvar( "hi_text" ) == "1" )
 	{
-		player.hi_dmgtext.color = color;
-		player.hi_dmgtext setText( label );
-		player.hi_dmgtext.alpha = 1;
-		player.hi_dmgtext fadeOverTime( 0.9 );
-		player.hi_dmgtext.alpha = 0;
+		player.hi_dmglabel.color = color;
+		player.hi_dmglabel setText( labelKey );
+		player.hi_dmglabel.alpha = 1;
+		player.hi_dmglabel fadeOverTime( 0.9 );
+		player.hi_dmglabel.alpha = 0;
+
+		player.hi_dmgnum.color = color;
+		player.hi_dmgnum setText( "" + damage );
+		player.hi_dmgnum.alpha = 1;
+		player.hi_dmgnum fadeOverTime( 0.9 );
+		player.hi_dmgnum.alpha = 0;
 	}
 
 	if ( getcvar( "hi_sound" ) == "1" )
